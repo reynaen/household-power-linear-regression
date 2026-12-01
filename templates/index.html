@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prediksi Listrik Rumah Tangga per Jam</title>
+<style>
+:root{
+  --bg:#fde9f0; --paper:#fff6f9; --ink:#3a1228; --mut:#7d4b63; --line:#e5aac1;
+  --blue:#c2255c; --panel:#3a1230; --digit:#ffe066; --dim:#d8a5bd;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#2a0f1f;--paper:#3a1530;--ink:#fde9f0;--mut:#cfa0b6;--line:#6b2d4a;--blue:#ff8fb5;--panel:#1a0813;--digit:#ffe066;--dim:#b887a0}
+}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;color:var(--ink);font:16px/1.6 "Segoe UI",system-ui,-apple-system,sans-serif}
+.wrap{max-width:960px;margin:0 auto;padding:40px 22px 64px}
+header{margin-bottom:34px;max-width:58ch}
+h1{font:600 2rem/1.2 Georgia,"Times New Roman",serif;margin:0 0 10px;letter-spacing:-.01em}
+header p{margin:0;color:var(--mut)}
+.cols{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:48px;align-items:start}
+@media(max-width:780px){.cols{grid-template-columns:1fr;gap:34px}}
+
+form{display:block}
+fieldset{border:0;border-top:1px solid var(--line);margin:0 0 26px;padding:14px 0 0}
+legend{font:600 1.05rem Georgia,serif;padding:0 10px 0 0;margin-left:0}
+.hint{margin:0 0 14px;font-size:.88rem;color:var(--mut)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:14px 22px}
+label{display:block;font-size:.88rem;color:var(--mut)}
+input,select{width:100%;margin-top:2px;padding:7px 0 6px;font:inherit;font-size:1.05rem;color:var(--ink);
+  background:transparent;border:0;border-bottom:1.5px solid var(--line);border-radius:0;font-variant-numeric:tabular-nums}
+select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--mut) 50%),linear-gradient(135deg,var(--mut) 50%,transparent 50%);
+  background-position:calc(100% - 12px) 55%,calc(100% - 7px) 55%;background-size:5px 5px;background-repeat:no-repeat}
+select option{color:#3a1228}
+input:focus,select:focus{outline:0;border-bottom-color:var(--blue)}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+button{font:inherit;font-weight:600;padding:12px 26px;border:0;border-radius:3px;background:var(--blue);color:#fff;cursor:pointer}
+@media (prefers-color-scheme:dark){button{color:#2a0f1f}}
+button:active{transform:translateY(1px)}
+
+.meter{background:var(--panel);border-radius:6px;padding:20px 22px 18px;color:var(--digit)}
+.meter .cap{font-size:.88rem;color:var(--dim);margin:0 0 6px}
+.reading{display:flex;align-items:baseline;gap:10px;font-variant-numeric:tabular-nums}
+.reading b{font:500 3.6rem/1 "Segoe UI",system-ui,sans-serif;letter-spacing:.02em}
+.reading span{color:var(--dim);font-size:1.1rem}
+.meter .sub{margin:12px 0 0;font-size:.92rem;color:var(--dim)}
+.meter .sub.err{color:#ffc9b8}
+svg{display:block;width:100%;height:auto;margin-top:26px}
+.axis{stroke:var(--line);stroke-width:1}
+.series{fill:none;stroke:var(--blue);stroke-width:1.8;stroke-linejoin:round}
+.pred{fill:#ffd23f;stroke:var(--ink);stroke-width:1.5}
+.tick{fill:var(--mut);font:12px "Segoe UI",system-ui,sans-serif}
+.note{font-size:.88rem;color:var(--mut);margin:18px 0 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Prediksi listrik rumah tangga per jam</h1>
+  <p>Isi pemakaian pada jam-jam sebelumnya, lalu model Linear Regression memperkirakan daya rata-rata satu jam ke depan. Nilai awal diambil dari data terakhir pada dataset.</p>
+</header>
+
+<div class="cols">
+<form id="f" autocomplete="off">
+  <fieldset>
+    <legend>Pemakaian sebelumnya</legend>
+    <p class="hint">Daya aktif rata-rata, dalam kilowatt (kW).</p>
+    <div class="row">
+      <label>1 jam lalu<input name="lag_1" type="number" step="any" min="0" value="{{v.lag_1}}" required></label>
+      <label>2 jam lalu<input name="lag_2" type="number" step="any" min="0" value="{{v.lag_2}}" required></label>
+      <label>3 jam lalu<input name="lag_3" type="number" step="any" min="0" value="{{v.lag_3}}" required></label>
+      <label>24 jam lalu<input name="lag_24" type="number" step="any" min="0" value="{{v.lag_24}}" required></label>
+      <label>7 hari lalu<input name="lag_168" type="number" step="any" min="0" value="{{v.lag_168}}" required></label>
+      <label>Rata-rata 24 jam terakhir<input name="roll_24" type="number" step="any" min="0" value="{{v.roll_24}}" required></label>
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend>Waktu yang diprediksi</legend>
+    <div class="row">
+      <label>Jam
+        <select name="hour">{% for h in range(24) %}<option value="{{h}}" {{ 'selected' if h==v.hour }}>{{ '%02d.00'|format(h) }}</option>{% endfor %}</select>
+      </label>
+      <label>Hari
+        <select name="dayofweek">{% for n in ['Senin','Selasa','Rabu','Kamis','Jumat','Sabtu','Minggu'] %}<option value="{{loop.index0}}" {{ 'selected' if loop.index0==v.dayofweek }}>{{n}}</option>{% endfor %}</select>
+      </label>
+      <label>Bulan
+        <select name="month">{% for n in ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'] %}<option value="{{loop.index}}" {{ 'selected' if loop.index==v.month }}>{{n}}</option>{% endfor %}</select>
+      </label>
+    </div>
+  </fieldset>
+  <button type="submit">Hitung prediksi</button>
+</form>
+
+<section aria-live="polite">
+  <div class="meter">
+    <p class="cap">Perkiraan daya jam berikutnya</p>
+    <div class="reading"><b id="kw">0.000</b><span>kW</span></div>
+    <p class="sub" id="sub">Belum ada perhitungan.</p>
+  </div>
+  <svg id="chart" viewBox="0 0 480 150" role="img" aria-label="Grafik pemakaian 48 jam terakhir dan titik prediksi"></svg>
+  <p class="note">Galat pada data uji: MAE {{ "%.3f"|format(m.MAE) }} kW, RMSE {{ "%.3f"|format(m.RMSE) }} kW, R² {{ "%.3f"|format(m.R2) }}.</p>
+</section>
+</div>
+</div>
+
+<script>
+const HIST = {{ hist|tojson }};
+const chart = document.getElementById('chart');
+const W = 480, H = 150, L = 34, R = 14, T = 10, B = 26;
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, text){ const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text) e.textContent = text; return e; }
+
+function draw(pred){
+  chart.replaceChildren();
+  const vals = pred == null ? HIST : HIST.concat([pred]);
+  const top = Math.max(1, Math.ceil(Math.max(...vals) * 2) / 2);
+  const n = HIST.length + 1;
+  const x = i => L + (W - L - R) * i / (n - 1);
+  const y = v => T + (H - T - B) * (1 - v / top);
+  chart.append(el('line', {class:'axis', x1:L, y1:y(0), x2:W-R, y2:y(0)}));
+  chart.append(el('text', {class:'tick', x:L-6, y:y(0)+4, 'text-anchor':'end'}, '0'));
+  chart.append(el('text', {class:'tick', x:L-6, y:y(top)+4, 'text-anchor':'end'}, top));
+  chart.append(el('text', {class:'tick', x:L, y:H-6}, '48 jam lalu'));
+  chart.append(el('text', {class:'tick', x:W-R, y:H-6, 'text-anchor':'end'}, 'jam target'));
+  chart.append(el('polyline', {class:'series', points: HIST.map((v,i)=>x(i)+','+y(v)).join(' ')}));
+  if (pred != null){
+    chart.append(el('line', {class:'axis', x1:x(HIST.length-1), y1:y(HIST[HIST.length-1]), x2:x(HIST.length), y2:y(pred), 'stroke-dasharray':'3 3'}));
+    chart.append(el('circle', {class:'pred', cx:x(HIST.length), cy:y(pred), r:5}));
+  }
+}
+draw(null);
+
+document.getElementById('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  const body = Object.fromEntries(new FormData(e.target).entries());
+  const kw = document.getElementById('kw'), sub = document.getElementById('sub');
+  try {
+    const r = await fetch('/predict', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+    const d = await r.json();
+    if (!r.ok) { sub.className = 'sub err'; sub.textContent = d.error; return; }
+    sub.className = 'sub';
+    kw.textContent = d.kw.toFixed(3);
+    sub.textContent = 'Setara ' + d.kwh_hari.toFixed(2) + ' kWh jika bertahan 24 jam.';
+    draw(d.kw);
+  } catch (err) {
+    sub.className = 'sub err'; sub.textContent = 'Server tidak dapat dihubungi. Coba lagi.';
+  }
+});
+</script>
+</body>
+</html>
